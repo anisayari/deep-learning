@@ -51,3 +51,7 @@ Run `python -m unittest -v test_text_helpers` from the repository root with NumP
 The translation helpers now assign new IDs in first-occurrence order while preserving reserved IDs. When loading an older checkpoint, reuse its original trusted vocabulary and preprocessed files. Regenerating a vocabulary can change which word an existing embedding represents. Train a new checkpoint when rebuilding the vocabulary.
 
 Paired batches retain the fixed training size by default. Pass `drop_last=False` for evaluation code that accepts a smaller last batch. Next-token batches in `embeddings/utils.py` require one more token than the number of input slots.
+
+For language translation, provide UTF-8 sentence pairs, one per line. A leading byte-order mark and the final newline are optional. Matching blank lines are skipped. A blank line on just one side of a pair, an empty corpus or an encoder that changes the pair count stops preprocessing. The helper replaces each local `.p` file only after flushing a complete temporary copy. Keep preprocessed data and parameters from the same training run together and load only trusted local pickle files.
+
+Pass a one-dimensional sequence of token IDs to the embedding helper. Masking a returned NumPy batch leaves the original tokens unchanged.

@@ -2,6 +2,7 @@ from collections import Counter
 
 import numpy as np
 
+
 def preprocess(text):
 
     # Replace punctuation with tokens so we can use them in our model
@@ -36,11 +37,13 @@ def get_batches(int_text, batch_size, seq_length):
     if batch_size <= 0 or seq_length <= 0:
         raise ValueError("batch_size and seq_length must be positive")
     # Every input needs a real successor, including the final token of a batch.
-    n_batches = (len(int_text) - 1) // (batch_size * seq_length)
-    if n_batches <= 0:
-        return []
+    n_batches = max(0, (len(int_text) - 1) // (batch_size * seq_length))
     size = n_batches * batch_size * seq_length
-    tokens = np.asarray(int_text[:size + 1])
+    tokens = np.array(int_text[:size + 1], copy=True)
+    if tokens.ndim != 1:
+        raise ValueError("Expected a single sequence of token IDs")
+    if not n_batches:
+        return []
     xdata = tokens[:-1]
     ydata = tokens[1:].copy()
 

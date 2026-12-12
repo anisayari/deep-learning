@@ -1,7 +1,10 @@
 import os
 import pickle
-import numpy as np
+from contextlib import suppress
+from itertools import zip_longest
+from tempfile import NamedTemporaryFile
 
+import numpy as np
 
 CODES = {'<PAD>': 0, '<EOS>': 1, '<UNK>': 2, '<GO>': 3 }
 
@@ -11,7 +14,7 @@ def load_data(path):
     Load Dataset from File
     """
     input_file = os.path.join(path)
-    with open(input_file, 'r', encoding='utf-8') as f:
+    with open(input_file, 'r', encoding='utf-8-sig') as f:
         return f.read()
 
 
@@ -19,29 +22,55 @@ def preprocess_and_save_data(source_path, target_path, text_to_ids):
     """
     Preprocess Text Data.  Save to to file.
     """
-    # Preprocess
-    source_text = load_data(source_path)
-    target_text = load_data(target_path)
-
-    if len(source_text.splitlines()) != len(target_text.splitlines()):
-        raise ValueError("Source and target files must contain the same number of sentences")
-    source_text = source_text.lower()
-    target_text = target_text.lower()
-
+    source_text, target_text, count = _aligned_text(source_path, target_path)
     source_vocab_to_int, source_int_to_vocab = create_lookup_tables(source_text)
     target_vocab_to_int, target_int_to_vocab = create_lookup_tables(target_text)
 
     source_text, target_text = text_to_ids(source_text, target_text, source_vocab_to_int, target_vocab_to_int)
 
-    if len(source_text) != len(target_text):
-        raise ValueError("Encoded source and target lengths differ")
+    if len(source_text) != count or len(target_text) != count:
+        raise ValueError("Encoder must produce one sequence per input sentence")
 
-    # Save Data
-    with open('preprocess.p', 'wb') as out_file:
-        pickle.dump((
-            (source_text, target_text),
-            (source_vocab_to_int, target_vocab_to_int),
-            (source_int_to_vocab, target_int_to_vocab)), out_file)
+    _save("preprocess.p", (
+        (source_text, target_text),
+        (source_vocab_to_int, target_vocab_to_int),
+        (source_int_to_vocab, target_int_to_vocab),
+    ))
+
+
+def _aligned_text(source_path, target_path):
+    sources, targets = [], []
+    with open(source_path, encoding="utf-8-sig") as left, open(target_path, encoding="utf-8-sig") as right:
+        for line_number, (source, target) in enumerate(zip_longest(left, right, fillvalue=""), 1):
+            source, target = source.strip(), target.strip()
+            if not source and not target:
+                continue
+            if not source or not target:
+                raise ValueError(f"Unpaired sentence on line {line_number}")
+            sources.append(source.lower())
+            targets.append(target.lower())
+    if not sources:
+        raise ValueError("Provide at least one pair of sentences")
+    # Callbacks using split("\n") must see the same sentence boundaries.
+    return "\n".join(sources), "\n".join(targets), len(sources)
+
+
+def _save(path, value):
+    """Replace a trusted local artifact only after a complete, flushed write."""
+    directory = os.path.dirname(os.path.abspath(path))
+    pending = None
+    try:
+        with NamedTemporaryFile(dir=directory, delete=False) as temporary:
+            pending = temporary.name
+            pickle.dump(value, temporary)
+            temporary.flush()
+            os.fsync(temporary.fileno())
+        os.replace(pending, path)
+        pending = None
+    finally:
+        if pending is not None:
+            with suppress(FileNotFoundError):
+                os.unlink(pending)
 
 
 def load_preprocess():
@@ -70,8 +99,7 @@ def save_params(params):
     """
     Save parameters to file
     """
-    with open('params.p', 'wb') as out_file:
-        pickle.dump(params, out_file)
+    _save("params.p", params)
 
 
 def load_params():
