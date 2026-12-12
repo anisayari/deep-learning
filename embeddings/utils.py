@@ -1,5 +1,6 @@
-import re
 from collections import Counter
+
+import numpy as np
 
 def preprocess(text):
 
@@ -14,7 +15,6 @@ def preprocess(text):
     text = text.replace('(', ' <LEFT_PAREN> ')
     text = text.replace(')', ' <RIGHT_PAREN> ')
     text = text.replace('--', ' <HYPHENS> ')
-    text = text.replace('?', ' <QUESTION_MARK> ')
     # text = text.replace('\n', ' <NEW_LINE> ')
     text = text.replace(':', ' <COLON> ')
     words = text.split()
@@ -33,11 +33,16 @@ def get_batches(int_text, batch_size, seq_length):
     :param seq_length: The length of sequence
     :return: A list where each item is a tuple of (batch of input, batch of target).
     """
-    n_batches = int(len(int_text) / (batch_size * seq_length))
-
-    # Drop the last few characters to make only full batches
-    xdata = np.array(int_text[: n_batches * batch_size * seq_length])
-    ydata = np.array(int_text[1: n_batches * batch_size * seq_length + 1])
+    if batch_size <= 0 or seq_length <= 0:
+        raise ValueError("batch_size and seq_length must be positive")
+    # Every input needs a real successor, including the final token of a batch.
+    n_batches = (len(int_text) - 1) // (batch_size * seq_length)
+    if n_batches <= 0:
+        return []
+    size = n_batches * batch_size * seq_length
+    tokens = np.asarray(int_text[:size + 1])
+    xdata = tokens[:-1]
+    ydata = tokens[1:].copy()
 
     x_batches = np.split(xdata.reshape(batch_size, -1), n_batches, 1)
     y_batches = np.split(ydata.reshape(batch_size, -1), n_batches, 1)

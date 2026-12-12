@@ -44,3 +44,10 @@ To install these dependencies with pip, you can issue `pip3 install -r requireme
 ### Conda Environments
 
 You can find Conda environment files for the Deep Learning program in the `environments` folder. Note that environment files are platform dependent. Versions with `tensorflow-gpu` are labeled in the filename with "GPU".
+## Testing the text preprocessing helpers
+
+Run `python -m unittest -v test_text_helpers` from the repository root with NumPy installed. These checks use small in-memory sequences without downloading a corpus or starting TensorFlow.
+
+The translation helpers now assign new IDs in first-occurrence order while preserving reserved IDs. When loading an older checkpoint, reuse its original trusted vocabulary and preprocessed files. Regenerating a vocabulary can change which word an existing embedding represents. Train a new checkpoint when rebuilding the vocabulary.
+
+Paired batches retain the fixed training size by default. Pass `drop_last=False` for evaluation code that accepts a smaller last batch. Next-token batches in `embeddings/utils.py` require one more token than the number of input slots.
